@@ -1,0 +1,47 @@
+name: CI Pipeline
+on:
+  push:
+    branches:
+      - "main"
+  permissions:
+    contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Dependencies
+        run: pip install -r requirements.txt -r requirements_dev.txt
+      - name: Run feature test
+        run: pytest -v
+  security:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install tool
+        run: pip install bandit pip-audit
+      - name: SAST using bandit
+        run: bandit -r engine.py app.py
+      - name: SCA/Dependencies Check using pip-audit
+        run: pip-audit -r requirements.txt
+  docker-scan:
+    runs-on: ubuntu-latest
+    needs: security
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t chronopass:${{ github.sha }} .
+      - name: Trivy Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "chronopass:${{ github.sha }}"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
