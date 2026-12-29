@@ -1,5 +1,8 @@
 import sys, os
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from engine import (
     derive_password,
@@ -11,6 +14,22 @@ from engine import (
 )
 
 app = FastAPI(title="ChronoPass")
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+FRONTEND_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self'; "
+        "img-src 'self' data:; "
+        "base-uri 'none'; "
+        "frame-ancestors 'none'"
+    ),
+}
 
 APP_PEPPER = os.getenv("APP_PEPPER", "").strip()
 if not APP_PEPPER :
@@ -33,6 +52,11 @@ class PasswordRequest(BaseModel):
     epoch: str | None = None    
     length: int = Field(default=16, ge=8, le=32)
 
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(STATIC_DIR / "index.html", headers=FRONTEND_HEADERS)
 
 
 @app.get("/health")
